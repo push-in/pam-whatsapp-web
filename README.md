@@ -13,7 +13,7 @@ Terminal QR · persistent sessions · real-time events · media · groups · cha
 ![PHP 8.5](https://img.shields.io/badge/php-8.5-777bb4)
 [![License](https://img.shields.io/github/license/push-in/pam-whatsapp-web?color=1f6feb)](LICENSE)
 
-[Install](#install) · [Quick example](#quick-example) · [Features](#whats-included) · [Compatibility](#compatibility) · [Safety](#responsible-use) · [Cookbook](docs/supported-features.md)
+[Documentation](https://pamphp.com/packages/whatsapp-web/) · [Install](#install) · [Quick example](#quick-example) · [Features](#whats-included) · [Compatibility](#compatibility) · [Safety](#responsible-use) · [Cookbook](docs/supported-features.md)
 
 </div>
 
@@ -287,6 +287,6 @@ PAM runs PHP natively on servers, desktops and phones. This repository is one pi
 | --- | --- | --- | --- |
 | the runtime and CLI | native desktop apps in PHP | native Android and iOS apps in PHP | every official package and plugin |
 
-<sub>Docs: [push-in.github.io/pam-docs](https://push-in.github.io/pam-docs/introduction/) · [Issues](https://github.com/push-in/pam-whatsapp-web/issues)</sub>
+<sub>Docs: [pamphp.com](https://pamphp.com/introduction/) · [Issues](https://github.com/push-in/pam-whatsapp-web/issues)</sub>
 
 <p align="center"><sub>Open source under the <a href="LICENSE">Apache License 2.0</a>: use, modify and distribute it, including commercially · Made in Brazil by Pushin</sub></p>

@@ -9,8 +9,9 @@
         "whatsapp",
         "whatsapp-web"
     ],
-    "homepage": "https://github.com/push-in/pam-whatsapp-web",
+    "homepage": "https://pamphp.com/packages/whatsapp-web/",
     "support": {
+        "docs": "https://pamphp.com/packages/whatsapp-web/",
         "issues": "https://github.com/push-in/pam-whatsapp-web/issues",
         "source": "https://github.com/push-in/pam-whatsapp-web"
     },
