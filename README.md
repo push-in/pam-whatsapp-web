@@ -349,6 +349,7 @@ integrations and critical workloads, use Meta's WhatsApp Business Platform.
 ## <picture><img src=".github/assets/icons/book.svg" width="22" height="22" alt=""></picture> Docs
 
 - [Supported-feature cookbook](docs/supported-features.md)
+- [Contributing and local checks](CONTRIBUTING.md)
 - [Certification](CERTIFICATION.md)
 - [Release process](RELEASE.md)
 - [Changelog](CHANGELOG.md)
