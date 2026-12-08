@@ -1,13 +1,14 @@
 # Release checklist
 
-PAM WhatsApp Web is published independently from the monorepo into
-`push-in/pam-whatsapp-web`. Version `1.0.0` targets PHP 8.5+ and the immutable
-`whatsapp-web.js` 1.34.7 commit recorded in `api-matrix.json`.
+PAM WhatsApp Web lives in its own repository, `push-in/pam-whatsapp-web`, and
+is published to Packagist as `pushinbr/pam-whatsapp-web` from its version tags.
+It targets PHP 8.5+ and the immutable `whatsapp-web.js` 1.34.7 commit recorded
+in `api-matrix.json`.
 
 ## Before tagging
 
-1. Release `pushinbr/pam-browser` `v1.0.0` first and verify its public Packagist
-   installation.
+1. Any `pushinbr/pam-browser` version that `composer.json` requires must already
+   be installable from Packagist.
 2. Use PHP 8.5, Chrome or Chromium, PAM, and a dedicated WhatsApp test account.
    Enroll its isolated profile before certification:
 
@@ -47,18 +48,30 @@ PAM WhatsApp Web is published independently from the monorepo into
    composer test
    composer test:legacy
    php tests/integration/contracts.php
-   ../../scripts/package-release.sh validate
-   ../../scripts/package-release.sh validate-package-tag \
-     pushinbr/pam-whatsapp-web v1.0.0
+   composer test:integration
    ```
+
+A patch release that changes neither `api-matrix.json` nor
+`supported-features.json` may skip steps 2 to 5 when no dedicated test account
+is available. Its changelog entry must say so and keep the parity of the last
+certified version; the QR flow and the contract suite still have to pass.
 
 ## Publish
 
-Merge the exact source commit into `main`. Dispatch **Independent Composer
-package release** with package `pushinbr/pam-whatsapp-web`, tag `v1.0.0`, that
-commit as `source_ref`, and `publish=false`. Inspect the provenance artifact.
-Re-run with `publish=true` only after the verification job succeeds.
+1. Move the `Unreleased` entries of `CHANGELOG.md` under a dated
+   `## X.Y.Z - YYYY-MM-DD` heading and merge that commit into `main` through a
+   pull request with green CI.
+2. Tag that exact commit with an annotated tag and publish the GitHub release
+   with the changelog section as its notes:
 
-The workflow publishes the immutable split and tag, waits for Packagist, and
-installs the exact public version in a clean PHP 8.5 consumer. Never create a
-mirror tag manually or bypass the strict parity gate.
+   ```bash
+   git tag -a vX.Y.Z -m "PAM WhatsApp Web vX.Y.Z" <commit>
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z -R push-in/pam-whatsapp-web \
+     --title "PAM WhatsApp Web vX.Y.Z" --notes-file <changelog section>
+   ```
+3. Confirm the version at
+   `https://repo.packagist.org/p2/pushinbr/pam-whatsapp-web.json`, then install
+   it in an empty directory (`composer require pushinbr/pam-whatsapp-web:X.Y.Z`).
+   Tags are immutable: never move or reuse one; fix a bad release with a new
+   patch version.

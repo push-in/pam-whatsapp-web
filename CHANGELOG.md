@@ -4,11 +4,27 @@ All notable changes to PAM WhatsApp Web will be documented here.
 
 ## Unreleased
 
+## 1.2.1 - 2026-12-08
+
 - Reject phone numbers with a leading zero with a clear error instead of an
   opaque `InvalidWidError` from WhatsApp Web, since a country code never starts
   with zero.
 - Wait for WhatsApp Web core modules before installing the bridge, and report
   the installation error in the exception.
+- When the bridge does not come up within the authentication timeout, write
+  the page URL, title, ready state and bridge state to STDERR as `[DEBUG]`
+  lines before rethrowing. Page text is never included, since it can hold chat
+  content.
+- `.gitignore` covers `.sessions/` and `.wwebjs_auth/` at any depth, and the
+  README asks applications to ignore their session directory: it holds an
+  authenticated WhatsApp session.
+- CI runs the tests, PHPStan and the API parity check on PHP 8.5 and 8.6 for
+  every push and pull request; `composer analyse` passes again.
+- Documentation links point to pamphp.com.
+
+This patch was not re-certified against an authenticated account: the API
+mapping did not change, so the 751/751 parity of 1.2.0 stands. The QR flow
+(`composer test:integration`) and the contract suite pass.
 
 ## 1.2.0 - 2026-08-26
 
