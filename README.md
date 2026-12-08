@@ -78,7 +78,7 @@ $client->initialize();
 $client->run();
 ```
 
-Run it with `pam listen.php`. On the first run, a scannable QR code appears in the terminal. After scanning, the client connects automatically and starts printing inbound messages. Authentication is stored in `.sessions/`; subsequent runs restore the session without another QR code. Never publish this directory or share its contents.
+Run it with `pam listen.php`. On the first run, a scannable QR code appears in the terminal. After scanning, the client connects automatically and starts printing inbound messages. Authentication is stored in `.sessions/`; subsequent runs restore the session without another QR code. Never publish this directory or share its contents; add `.sessions/` to your `.gitignore`.
 
 > The complete runnable program is available at [`examples/listen.php`](examples/listen.php).
 
