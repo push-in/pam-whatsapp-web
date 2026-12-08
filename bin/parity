@@ -2960,10 +2960,11 @@ function reflectionReturnNames(?ReflectionType $type): array
     return [];
 }
 
-$command = $argv[1] ?? 'check';
+$arguments = array_values(array_filter(is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : [], 'is_string'));
+$command = $arguments[1] ?? 'check';
 match ($command) {
     'refresh' => refresh(),
-    'check' => check(in_array('--allow-incomplete', $argv, true)),
-    'certify' => certify($argv[2] ?? '', in_array('--dry-run', $argv, true)),
+    'check' => check(in_array('--allow-incomplete', $arguments, true)),
+    'certify' => certify($arguments[2] ?? '', in_array('--dry-run', $arguments, true)),
     default => fail('usage: bin/parity refresh | check [--allow-incomplete] | certify <report.json> [--dry-run]'),
 };
