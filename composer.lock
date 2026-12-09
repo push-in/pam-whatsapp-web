@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5b7e759c9d001bf41fd7ae61eff09260",
+    "content-hash": "660134fabfd7fbd32e158f1c1057f828",
     "packages": [
         {
             "name": "chillerlan/php-qrcode",
@@ -174,16 +174,16 @@
         },
         {
             "name": "pushinbr/pam-browser",
-            "version": "v1.0.0",
+            "version": "v1.0.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/push-in/pam-browser.git",
-                "reference": "acc8f78a86957bd2fb08af8d349427a06713820e"
+                "reference": "9b1c1eb7c3de6f3d2539a2781de123c7bbd82ad9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/push-in/pam-browser/zipball/acc8f78a86957bd2fb08af8d349427a06713820e",
-                "reference": "acc8f78a86957bd2fb08af8d349427a06713820e",
+                "url": "https://api.github.com/repos/push-in/pam-browser/zipball/9b1c1eb7c3de6f3d2539a2781de123c7bbd82ad9",
+                "reference": "9b1c1eb7c3de6f3d2539a2781de123c7bbd82ad9",
                 "shasum": ""
             },
             "require": {
@@ -204,7 +204,7 @@
                 "Apache-2.0"
             ],
             "description": "Typed Chrome DevTools Protocol client for the PAM runtime.",
-            "homepage": "https://github.com/push-in/pam",
+            "homepage": "https://pamphp.com/packages/browser/",
             "keywords": [
                 "CDP",
                 "browser",
@@ -214,10 +214,12 @@
                 "php"
             ],
             "support": {
+                "docs": "https://pamphp.com/packages/browser/",
                 "issues": "https://github.com/push-in/pam/issues",
                 "source": "https://github.com/push-in/pam-browser"
             },
-            "time": "2026-08-26T00:12:23+00:00"
+            "time": "2026-12-09T09:59:51+00:00",
+            "published-time": "2026-12-09T10:00:05+00:00"
         }
     ],
     "packages-dev": [
@@ -2060,5 +2062,5 @@
         "ext-mbstring": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

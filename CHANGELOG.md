@@ -4,6 +4,15 @@ All notable changes to PAM WhatsApp Web will be documented here.
 
 ## Unreleased
 
+## 1.2.2 - 2026-12-09
+
+- Require `pushinbr/pam-browser` ^1.0.4. With 1.0.3 and older, which `^1.0`
+  still allowed, a received file larger than the `memory_limit` allows could
+  stall the DevTools connection or end the process with Chrome left running;
+  1.0.4 turns it into an exception and closes Chrome after a fatal error.
+- The README recommends `downloadMediaStream()` for media from other people:
+  `downloadMedia()` holds the whole file in memory.
+
 ## 1.2.1 - 2026-12-08
 
 - Reject phone numbers with a leading zero with a clear error instead of an

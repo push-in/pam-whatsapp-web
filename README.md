@@ -192,6 +192,12 @@ behavior. Logout and QR retry exhaustion are never reconnected automatically.
 
 #### Download large media without exhausting memory
 
+Anyone who can message the account decides how large a received file is.
+`downloadMedia()` brings the whole file, base64-encoded, in a single DevTools
+message and keeps it in memory; use it for files you know are small. For
+media from other people, use `downloadMediaStream()`, which reads the file in
+chunks:
+
 ```php
 use Pam\WhatsApp\MediaStreamOptions;
 
