@@ -261,6 +261,10 @@ final class Message
         ]);
     }
 
+    /**
+     * The whole file in memory, in one DevTools message: for media from other people,
+     * whose size they choose, prefer downloadMediaStream().
+     */
     public function downloadMedia(): ?MessageMedia
     {
         if (!$this->hasMedia) {

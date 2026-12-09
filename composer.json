@@ -19,7 +19,7 @@
         "php": "^8.5",
         "ext-mbstring": "*",
         "chillerlan/php-qrcode": "^6.0",
-        "pushinbr/pam-browser": "^1.0"
+        "pushinbr/pam-browser": "^1.0.4"
     },
     "autoload": {
         "psr-4": {
