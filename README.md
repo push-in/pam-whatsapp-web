@@ -5,7 +5,7 @@
   <img src=".github/assets/banner-light.svg" width="880" alt="pam-whatsapp-web: The whatsapp-web.js experience in persistent, pure PHP. No Node.js, no Puppeteer.">
 </picture>
 
-**The `whatsapp-web.js` experience, now in persistent, pure PHP.**<br>
+**WhatsApp Web client for PHP 8.5 that follows the `whatsapp-web.js` 1.34.7 API.**<br>
 Terminal QR · persistent sessions · real-time events · media · groups · channels · calls. PAM keeps the process alive, [PAM Browser](https://github.com/push-in/pam-browser) speaks the Chrome DevTools Protocol, and this library provides the typed API: no Node.js, npm, Puppeteer or Playwright in production.
 
 [![Packagist](https://img.shields.io/packagist/v/pushinbr/pam-whatsapp-web?label=packagist&color=f53003)](https://packagist.org/packages/pushinbr/pam-whatsapp-web)
@@ -13,7 +13,7 @@ Terminal QR · persistent sessions · real-time events · media · groups · cha
 ![PHP 8.5](https://img.shields.io/badge/php-8.5-777bb4)
 [![License](https://img.shields.io/github/license/push-in/pam-whatsapp-web?color=1f6feb)](LICENSE)
 
-[Documentation](https://pamphp.com/packages/whatsapp-web/) · [Install](#install) · [Quick example](#quick-example) · [Features](#whats-included) · [Compatibility](#compatibility) · [Safety](#responsible-use) · [Cookbook](docs/supported-features.md)
+[Documentation](https://pamphp.com/packages/whatsapp-web/) · [Install](#install) · [Quick example](#quick-example) · [Features](#whats-included) · [Compatibility](#compatibility) · [Safety](#responsible-use) · [Cookbook](docs/supported-features.md) · [Discussions](https://github.com/push-in/pam-whatsapp-web/discussions)
 
 </div>
 
@@ -272,6 +272,15 @@ integrations and critical workloads, use Meta's WhatsApp Business Platform.
 - [Release process](RELEASE.md)
 - [Changelog](CHANGELOG.md)
 - [Report an issue](https://github.com/push-in/pam-whatsapp-web/issues)
+
+<a id="contributing"></a>
+## Contributing
+
+Issues labelled [good first issue](https://github.com/push-in/pam-whatsapp-web/labels/good%20first%20issue)
+are scoped for a first pull request. Run `composer test` and `composer analyse`
+before opening one; questions go to
+[Discussions](https://github.com/push-in/pam-whatsapp-web/discussions). If the
+library is useful to you, a star helps other PHP developers find it.
 
 <a id="pam-ecosystem"></a>
 ## <picture><img src=".github/assets/icons/plug.svg" width="22" height="22" alt=""></picture> Part of the PAM ecosystem
