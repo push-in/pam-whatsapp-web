@@ -8,6 +8,8 @@ declare(strict_types=1);
 // - `/redirect?to=<url>`: 302 to that URL, `/loop` a 302 to itself;
 // - `/bytes/<n>`: n bytes of `a` with Content-Length, `/stream/<n>` the same without it;
 // - `/status/<code>`: that status;
+// - `/drip/<n>`: the headers at once, then the body one byte (`x`) every 0.5 s, n times;
+// - `/drip-headers/<n>`: the status line, then the headers one byte every 0.5 s, n bytes;
 // - anything else: 200 `{"secret":"internal"}` as application/json.
 
 /** @var list<string> $argv */
@@ -53,6 +55,22 @@ while (true) {
             $chunk = str_repeat('a', 65536);
             for ($sent = 0; $sent < $length; $sent += strlen($chunk)) {
                 if (@fwrite($client, substr($chunk, 0, min(65536, $length - $sent))) === false) {
+                    break;
+                }
+            }
+        } elseif (preg_match('#^/drip/(\d+)$#', $path, $match) === 1) {
+            @fwrite($client, "HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n");
+            for ($sent = 0; $sent < (int) $match[1]; $sent++) {
+                usleep(500000);
+                if (@fwrite($client, 'x') === false) {
+                    break;
+                }
+            }
+        } elseif (preg_match('#^/drip-headers/(\d+)$#', $path, $match) === 1) {
+            @fwrite($client, "HTTP/1.0 200 OK\r\n");
+            for ($sent = 0; $sent < (int) $match[1]; $sent++) {
+                usleep(500000);
+                if (@fwrite($client, 'X') === false) {
                     break;
                 }
             }

@@ -245,6 +245,12 @@ The address rules are those of `nimbus-notifications-webhook`.
 The download stops at 16 MiB, WhatsApp's media limit; set
 `reqOptions: ['size' => $bytes]` for another limit, or `0` for none.
 
+It also has 30 seconds in all, redirects included: connecting, the TLS
+handshake, the response headers and the body share one deadline, so a server
+that sends one byte at a time cannot hold the worker. Past it, `fromUrl()`
+throws `RuntimeException('Media download timed out.')`. Set
+`reqOptions: ['timeout' => $seconds]` for another deadline.
+
 To download from your own network, opt out. This is unsafe when users choose
 the URL:
 
