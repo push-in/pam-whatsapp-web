@@ -4,6 +4,30 @@ All notable changes to PAM WhatsApp Web will be documented here.
 
 ## Unreleased
 
+## 1.2.3 - 2026-12-10
+
+### Security
+
+- `MessageMedia::fromUrl()` no longer downloads from internal addresses (SSRF).
+  It resolves the host once, refuses loopback, private, link-local (cloud
+  metadata), CGNAT, unspecified, multicast and reserved addresses, connects to
+  the checked addresses, and checks every redirect, which must stay on HTTP or
+  HTTPS. Before, a URL from a user could read internal services and send the
+  answer back through WhatsApp, also through a redirect.
+  **Upgrade note:** to download from your own network, pass
+  `new MediaFromURLOptions(allowPrivateNetwork: true)`; it is unsafe when users
+  choose the URL.
+- `fromUrl()` stops downloading at 16 MiB by default, counted while it reads
+  (and from `Content-Length`). Before, there was no limit, and a large or
+  endless response ended the worker with a memory fatal error. An explicit
+  `reqOptions['size']` still applies; `0` means no limit.
+- `StickerFormatter::formatVideo()` keeps its FFmpeg input and output in a
+  private directory (mode 0700, random name). The output used to have a
+  predictable name in the shared temp directory, where another local user could
+  plant a symlink for FFmpeg to overwrite.
+- New dependency: `mlocati/ip-lib` (MIT, no dependencies), to classify
+  addresses.
+
 ## 1.2.2 - 2026-12-09
 
 - Require `pushinbr/pam-browser` ^1.0.4. With 1.0.3 and older, which `^1.0`
