@@ -212,6 +212,40 @@ if ($media !== null) {
 }
 ```
 
+#### Send media from a URL
+
+```php
+use Pam\WhatsApp\MessageMedia;
+
+$media = MessageMedia::fromUrl('https://example.com/photo.jpg');
+$client->sendMessage('15551234567@c.us', $media);
+```
+
+`fromUrl()` downloads on the server, so a URL that comes from a user (a
+`!sticker <url>` command, a link in a message) must not reach your internal
+network. By default it only connects to public addresses: it resolves the
+host once, refuses it if any address is loopback, private, link-local
+(including the cloud metadata address `169.254.169.254`), CGNAT, unspecified,
+multicast or reserved, and connects to the addresses it checked. Every
+redirect is checked the same way and must stay on HTTP or HTTPS. A refusal
+throws `RuntimeException('Media URL destination is not a public address.')`.
+The address rules are those of `nimbus-notifications-webhook`.
+
+The download stops at 16 MiB, WhatsApp's media limit; set
+`reqOptions: ['size' => $bytes]` for another limit, or `0` for none.
+
+To download from your own network, opt out. This is unsafe when users choose
+the URL:
+
+```php
+use Pam\WhatsApp\MediaFromURLOptions;
+
+MessageMedia::fromUrl($internalUrl, new MediaFromURLOptions(allowPrivateNetwork: true));
+```
+
+Downloads through the page (`client:`) use the browser's `fetch`, where CORS
+and Private Network Access apply instead.
+
 <a id="supported-features"></a>
 ## <picture><img src=".github/assets/icons/star.svg" width="22" height="22" alt=""></picture> Upstream supported-feature status
 
@@ -278,6 +312,19 @@ integrations and critical workloads, use Meta's WhatsApp Business Platform.
 - [Release process](RELEASE.md)
 - [Changelog](CHANGELOG.md)
 - [Report an issue](https://github.com/push-in/pam-whatsapp-web/issues)
+
+<a id="evaluated-packages"></a>
+## Evaluated packages
+
+Checked on Packagist on 2026-12-10 for the `fromUrl()` address checks
+(downloads: total / last month).
+
+| Package | Downloads | License | Latest | Decision |
+| --- | --- | --- | --- | --- |
+| `mlocati/ip-lib` | 9.6M / 673k | MIT | 1.22.3 (2026-11-27) | **Used** to classify resolved addresses. No dependencies, releases through 2026, no advisories. `getRangeType()` covers loopback, RFC 1918, link-local, ULA, CGNAT, unspecified, multicast, reserved and IPv4-mapped IPv6. NAT64 (`64:ff9b::/96`) is checked by its embedded IPv4 address, and host names that URL parsers read as IPv4 (`127.1`, `0177.0.0.1`) are refused. The same choice as `nimbus-notifications-webhook`. |
+| `craftcms/url-validator` | 810k | MIT | 1.2.0 (2026-10-09) | Not used: it validates a URL, but the download would resolve the host again (DNS rebinding), and redirects need a check per hop anyway. |
+| `j0k3r/safecurl`, `fin1te/safecurl` | 173k, 27k | MIT | 3.0.1 (2022), 1.1 (2014) | Not used: no release for years, and they require ext-curl, which this package does not. |
+| `rasuvaeff/pinned-http-client` | 655 | BSD-3-Clause | 1.2.1 (2026-11-27) | Not used: few users, and it pulls Guzzle and PSR-18 into a package that downloads with PHP streams. |
 
 <a id="contributing"></a>
 ## Contributing

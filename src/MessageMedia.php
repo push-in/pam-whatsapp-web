@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pam\WhatsApp;
 
 use Pam\WhatsApp\Contract\MessageContent;
+use Pam\WhatsApp\Support\MediaDownloader;
 
 final readonly class MessageMedia implements MessageContent, MessageMediaMetadata
 {
@@ -69,7 +70,7 @@ final readonly class MessageMedia implements MessageContent, MessageMediaMetadat
         }
 
         $request = $options->reqOptions ?? [];
-        $maximumBytes = $request['size'] ?? 0;
+        $maximumBytes = array_key_exists('size', $request) ? $request['size'] : MediaDownloader::DEFAULT_MAXIMUM_BYTES;
         if (!is_int($maximumBytes) || $maximumBytes < 0) {
             throw new \InvalidArgumentException('Media request size must be a non-negative integer.');
         }
@@ -85,34 +86,22 @@ final readonly class MessageMedia implements MessageContent, MessageMediaMetadat
             }
             $headerLines[] = $name.': '.$value;
         }
-        $context = stream_context_create(['http' => [
-            'method' => 'GET',
-            'header' => implode("\r\n", $headerLines),
-            'timeout' => 30.0,
-            'follow_location' => 1,
-            'max_redirects' => 10,
-            'ignore_errors' => false,
-        ]]);
-        $stream = @fopen($url, 'rb', false, $context);
-        if (!is_resource($stream)) {
-            throw new \RuntimeException('Unable to download media URL.');
-        }
-        try {
-            $data = '';
-            while (!feof($stream)) {
-                $chunk = fread($stream, 8192);
-                if (!is_string($chunk)) throw new \RuntimeException('Unable to read media response.');
-                $data .= $chunk;
-                if ($maximumBytes > 0 && strlen($data) > $maximumBytes) {
-                    throw new \RuntimeException('Media response exceeds the configured size limit.');
-                }
+        if (strtolower($scheme) === 'data') {
+            $stream = @fopen($url, 'rb');
+            if (!is_resource($stream)) {
+                throw new \RuntimeException('Unable to download media URL.');
             }
-            $metadata = stream_get_meta_data($stream);
-        } finally {
-            fclose($stream);
+            try {
+                $data = MediaDownloader::read($stream, $maximumBytes);
+            } finally {
+                fclose($stream);
+            }
+            $responseHeaders = [];
+        } else {
+            $response = (new MediaDownloader($options->allowPrivateNetwork))->download($url, $headerLines, $maximumBytes);
+            $data = $response['body'];
+            $responseHeaders = $response['headers'];
         }
-        $responseHeaders = $metadata['wrapper_data'] ?? [];
-        $responseHeaders = is_array($responseHeaders) ? $responseHeaders : [];
         $contentType = self::responseHeader($responseHeaders, 'Content-Type');
         $contentType = $contentType === null ? null : trim(explode(';', $contentType, 2)[0]);
         $disposition = self::responseHeader($responseHeaders, 'Content-Disposition');

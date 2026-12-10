@@ -24,11 +24,12 @@ final readonly class StickerFormatter
         if (!is_string($binary)) {
             throw new \InvalidArgumentException('Sticker video data is invalid.');
         }
-        $input = tempnam(sys_get_temp_dir(), 'pam-sticker-in-');
-        if (!is_string($input)) {
-            throw new \RuntimeException('Unable to create temporary sticker input.');
-        }
-        $output = $input.'.webp';
+        // Input and output live in a directory only this process can enter, created under a
+        // random name that must not exist yet: a predictable output name in the shared temp
+        // directory let another local user plant a symlink there for FFmpeg (-y) to overwrite.
+        $directory = self::privateDirectory();
+        $input = $directory.DIRECTORY_SEPARATOR.'input';
+        $output = $directory.DIRECTORY_SEPARATOR.'output.webp';
         try {
             if (file_put_contents($input, $binary, LOCK_EX) !== strlen($binary)) {
                 throw new \RuntimeException('Unable to write temporary sticker input.');
@@ -75,8 +76,30 @@ final readonly class StickerFormatter
 
             return new MessageMedia('image/webp', base64_encode($webp), $media->filename, strlen($webp));
         } finally {
-            if (is_file($input)) unlink($input);
-            if (is_file($output)) unlink($output);
+            foreach ([$input, $output] as $file) {
+                if (is_file($file) || is_link($file)) unlink($file);
+            }
+            @rmdir($directory);
         }
+    }
+
+    private static function privateDirectory(): string
+    {
+        $base = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR);
+        for ($attempt = 0; $attempt < 8; $attempt++) {
+            $directory = $base.DIRECTORY_SEPARATOR.'pam-sticker-'.bin2hex(random_bytes(16));
+            // mkdir() fails when the name exists, as a directory, a file or a symlink.
+            if (@mkdir($directory, 0700)) {
+                // mkdir() applies the umask, which may leave the owner without write access.
+                if (!chmod($directory, 0700)) {
+                    @rmdir($directory);
+                    break;
+                }
+
+                return $directory;
+            }
+        }
+
+        throw new \RuntimeException('Unable to create temporary sticker directory.');
     }
 }
