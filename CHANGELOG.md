@@ -13,7 +13,10 @@ All notable changes to PAM WhatsApp Web will be documented here.
   PHP process waited forever. A crafted 181 KB video from any contact writes about 5.6 MB
   of errors. Each attempt also left an `ffmpeg` process and a `pam-sticker-*` directory
   behind. FFmpeg's output now goes to `/dev/null` and its errors to a file in the private
-  temporary directory, so nothing can fill up. The crafted video converts in about a second.
+  temporary directory, so no pipe can fill up. That file is capped: past 1 MiB of errors
+  (`StickerFormatter::ERROR_LOG_MAX_BYTES`), FFmpeg is stopped and the conversion fails. A
+  crafted video writes about 31 times its size in errors, up to 320 MB for a 16 MB message,
+  often into a tmpfs. Real videos write a few lines.
 - A conversion has a deadline: `ClientOptions::$ffmpegTimeoutSeconds`, 60 s by default
   (the second argument of `StickerFormatter`). Past it, FFmpeg is killed and reaped and a
   `RuntimeException` is thrown. The temporary directory is removed on success, failure

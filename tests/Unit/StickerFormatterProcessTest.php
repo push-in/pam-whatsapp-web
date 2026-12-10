@@ -38,12 +38,13 @@ final class StickerFormatterProcessTest extends TestCase
         rmdir($this->directory);
     }
 
-    public function testAMebibyteOfErrorOutputDoesNotBlockTheConversion(): void
+    public function testErrorOutputBeyondAPipeDoesNotBlockTheConversion(): void
     {
-        // Writes 1 MiB to stderr first (the main branch blocked here: a full stderr pipe that
-        // nothing read), then the sticker, to the last argument, and exits with 0.
+        // Writes 512 KiB to stderr first, eight times what a pipe holds (1.3.0 blocked here: a
+        // full stderr pipe that nothing read), then the sticker, to the last argument, and
+        // exits with 0.
         $ffmpeg = $this->fake(<<<'SH'
-            head -c 1048576 /dev/zero | tr '\000' e >&2
+            head -c 524288 /dev/zero | tr '\000' e >&2
             for output; do :; done
             printf 'RIFF\004\000\000\000WEBP' > "$output"
             SH);
@@ -77,12 +78,37 @@ final class StickerFormatterProcessTest extends TestCase
         $this->assertNothingLeft();
     }
 
+    public function testAnEndlessErrorOutputIsStoppedAt1MiB(): void
+    {
+        $pidFile = $this->directory.'/pid';
+        $ffmpeg = $this->fake(sprintf(
+            'echo $$ > %s; yes "[h264 @ 0x55d0] non-existing PPS 0 referenced" | head -c 50000000 >&2; exec sleep 600',
+            escapeshellarg($pidFile),
+        ));
+
+        $started = microtime(true);
+        try {
+            (new StickerFormatter($ffmpeg, 60.0))->formatVideo(self::video());
+            self::fail('The conversion did not stop.');
+        } catch (\RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        self::assertLessThan(2.0, microtime(true) - $started);
+        self::assertStringStartsWith('FFmpeg sticker conversion stopped after more than 1048576 bytes of errors: ', $message);
+        self::assertStringContainsString("\n[h264 @ 0x55d0] non-existing PPS 0 referenced\n", $message);
+        self::assertLessThanOrEqual(StickerFormatter::ERROR_TAIL_BYTES, strlen($message) - strlen('FFmpeg sticker conversion stopped after more than 1048576 bytes of errors: '));
+        $pid = (int) file_get_contents($pidFile);
+        self::assertFalse(file_exists('/proc/'.$pid), 'FFmpeg is still alive (or a zombie).');
+        $this->assertNothingLeft();
+    }
+
     public function testAFailureCarriesOnlyTheLast4KiBOfTheErrorOutput(): void
     {
-        // Several MB of distinct lines, as the crafted video makes FFmpeg 8 write, then a failure.
+        // ~880 KB of distinct lines, as the crafted video makes FFmpeg 8 write, then a failure.
         $ffmpeg = $this->fake(<<<'SH'
             i=0
-            while [ $i -lt 60000 ]; do
+            while [ $i -lt 20000 ]; do
                 printf '[h264 @ 0x55d0] non-existing PPS %d referenced\n' $i
                 i=$((i + 1))
             done >&2
@@ -101,7 +127,7 @@ final class StickerFormatterProcessTest extends TestCase
         self::assertStringStartsWith($prefix, $message);
         $tail = substr($message, strlen($prefix));
         self::assertLessThanOrEqual(StickerFormatter::ERROR_TAIL_BYTES, strlen($tail));
-        self::assertStringEndsWith("non-existing PPS 59999 referenced\nConversion failed!", $tail);
+        self::assertStringEndsWith("non-existing PPS 19999 referenced\nConversion failed!", $tail);
         self::assertStringStartsWith('[h264 @ 0x55d0] non-existing PPS ', $tail, 'whole lines only');
         self::assertStringNotContainsString("\033", $tail);
         $this->assertNothingLeft();

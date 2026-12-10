@@ -12,6 +12,13 @@ final readonly class StickerFormatter
     public const ERROR_TAIL_BYTES = 4096;
 
     /**
+     * FFmpeg is stopped once its error log passes this size. A crafted video makes it write
+     * about 31 times its own size in errors, even with -loglevel error, into a temporary
+     * directory that is often RAM (tmpfs); a real one writes a few lines.
+     */
+    public const ERROR_LOG_MAX_BYTES = 1_048_576;
+
+    /**
      * @param float $timeoutSeconds how long one conversion may run before FFmpeg is killed
      */
     public function __construct(private string $ffmpegPath, private float $timeoutSeconds = 60.0)
@@ -71,11 +78,18 @@ final readonly class StickerFormatter
             if (!is_resource($process)) {
                 throw new \RuntimeException('Unable to start FFmpeg sticker conversion.');
             }
-            $exitCode = $this->await($process);
-            if ($exitCode === null) {
+            $exitCode = $this->await($process, $log);
+            if ($exitCode === self::TIMED_OUT) {
                 throw new \RuntimeException(sprintf(
                     'FFmpeg sticker conversion did not finish within %s seconds%s',
                     rtrim(rtrim(sprintf('%.3F', $this->timeoutSeconds), '0'), '.'),
+                    self::details($log),
+                ));
+            }
+            if ($exitCode === self::TOO_MANY_ERRORS) {
+                throw new \RuntimeException(sprintf(
+                    'FFmpeg sticker conversion stopped after more than %d bytes of errors%s',
+                    self::ERROR_LOG_MAX_BYTES,
                     self::details($log),
                 ));
             }
@@ -96,13 +110,18 @@ final readonly class StickerFormatter
         }
     }
 
+    private const TIMED_OUT = 'timed out';
+
+    private const TOO_MANY_ERRORS = 'too many errors';
+
     /**
-     * Waits for FFmpeg within the timeout: its exit code, or null once it was killed for
-     * running too long.
+     * Waits for FFmpeg: its exit code, or why it was killed (it ran past the timeout, or its
+     * error log passed ERROR_LOG_MAX_BYTES).
      *
      * @param resource $process
+     * @return int|self::TIMED_OUT|self::TOO_MANY_ERRORS
      */
-    private function await($process): ?int
+    private function await($process, string $log): int|string
     {
         $deadline = microtime(true) + $this->timeoutSeconds;
         $pause = 0.005;
@@ -114,11 +133,14 @@ final readonly class StickerFormatter
                 // A death by signal reads as -1: a failure either way.
                 return $status['exitcode'];
             }
-            if (microtime(true) >= $deadline) {
+            clearstatcache(true, $log);
+            $reason = microtime(true) >= $deadline ? self::TIMED_OUT
+                : ((int) @filesize($log) > self::ERROR_LOG_MAX_BYTES ? self::TOO_MANY_ERRORS : null);
+            if ($reason !== null) {
                 proc_terminate($process, 9);
                 proc_close($process); // reaps it: no process is left behind
 
-                return null;
+                return $reason;
             }
             self::delay(min($pause, max(0.0, $deadline - microtime(true))));
             $pause = min($pause * 2, 0.1);
@@ -138,6 +160,7 @@ final readonly class StickerFormatter
     /** ": " and the end of FFmpeg's error output, without control characters; "" without any. */
     private static function details(string $log): string
     {
+        clearstatcache(true, $log); // await() stat()ed it while FFmpeg was still writing
         $size = @filesize($log);
         $handle = $size === false || $size === 0 ? false : @fopen($log, 'rb');
         if ($handle === false) {
