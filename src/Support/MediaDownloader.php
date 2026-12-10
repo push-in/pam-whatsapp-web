@@ -18,13 +18,21 @@ use IPLib\Range\Type;
  * The body is counted while it downloads. The address rules are the ones of
  * `nimbus-notifications-webhook` (push-in/pam).
  *
+ * `$timeout` bounds the whole download, every hop included: connecting, the TLS handshake,
+ * sending the request, the response headers and the body all wait on one monotonic deadline,
+ * so a server that sends one byte at a time cannot hold the caller past it. Each hop is an
+ * HTTP/1.0 request (as PHP's http wrapper sends) over a socket this class reads itself.
+ *
  * @internal
  */
 final readonly class MediaDownloader
 {
     public const int DEFAULT_MAXIMUM_BYTES = 16 * 1024 * 1024;
+    public const float DEFAULT_TIMEOUT_SECONDS = 30.0;
     public const string NOT_PUBLIC = 'Media URL destination is not a public address.';
+    public const string TIMED_OUT = 'Media download timed out.';
     private const string FAILED = 'Unable to download media URL.';
+    private const int MAXIMUM_HEADER_BYTES = 65536;
     private const int MAXIMUM_REDIRECTS = 10;
     private const array REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
@@ -38,13 +46,17 @@ final readonly class MediaDownloader
      *     defaults to its DNS A and AAAA records plus the system resolver (`/etc/hosts`).
      * @param (\Closure(string): bool)|null $isPublic Whether an IP address may be connected to;
      *     defaults to `isPublicAddress()`.
+     * @param float $timeout Seconds for the whole download, redirects included.
      */
     public function __construct(
         private bool $allowPrivateNetwork = false,
         ?\Closure $resolver = null,
         ?\Closure $isPublic = null,
-        private float $timeout = 30.0,
+        private float $timeout = self::DEFAULT_TIMEOUT_SECONDS,
     ) {
+        if (!is_finite($timeout) || $timeout <= 0) {
+            throw new \InvalidArgumentException('Media download timeout must be a positive number of seconds.');
+        }
         $this->resolver = $resolver ?? self::lookup(...);
         $this->isPublic = $isPublic ?? self::isPublicAddress(...);
     }
@@ -56,14 +68,12 @@ final readonly class MediaDownloader
      */
     public function download(string $url, array $headerLines, int $maximumBytes): array
     {
+        $deadline = hrtime(true) + (int) ceil($this->timeout * 1e9);
         for ($redirects = 0; ; $redirects++) {
-            $stream = $this->open($url, $headerLines);
+            $response = $this->open($url, $headerLines, $deadline);
+            $stream = $response['stream'];
             try {
-                $metadata = stream_get_meta_data($stream);
-                $headers = array_values(array_filter(
-                    is_array($metadata['wrapper_data'] ?? null) ? $metadata['wrapper_data'] : [],
-                    is_string(...),
-                ));
+                $headers = $response['headers'];
                 $status = preg_match('#^HTTP/\S+\s+(\d{3})#', $headers[0] ?? '', $match) === 1 ? (int) $match[1] : 0;
                 if (in_array($status, self::REDIRECT_STATUSES, true)) {
                     $location = self::header($headers, 'Location');
@@ -80,8 +90,12 @@ final readonly class MediaDownloader
                 if ($maximumBytes > 0 && $length !== null && ctype_digit($length) && (int) $length > $maximumBytes) {
                     throw new \RuntimeException('Media response exceeds the configured size limit.');
                 }
+                $body = self::receive($stream, $response['rest'], $maximumBytes, $deadline);
+                if (strtolower((string) self::header($headers, 'Transfer-Encoding')) === 'chunked') {
+                    $body = self::dechunk($body);
+                }
 
-                return ['body' => self::read($stream, $maximumBytes), 'headers' => $headers];
+                return ['body' => $body, 'headers' => $headers];
             } finally {
                 fclose($stream);
             }
@@ -122,12 +136,13 @@ final readonly class MediaDownloader
     }
 
     /**
-     * Opens one hop without following redirects. The stream reports every HTTP status.
+     * Sends one hop's request, without following redirects, and reads its response headers.
      *
      * @param list<string> $headerLines
-     * @return resource
+     * @return array{stream: resource, headers: list<string>, rest: string} `headers` starts with
+     *     the status line; `rest` is the part of the body read with them.
      */
-    private function open(string $url, array $headerLines)
+    private function open(string $url, array $headerLines, int $deadline): array
     {
         $parts = parse_url($url);
         // fromUrl() checks the first URL's scheme, so another one here came from a redirect.
@@ -139,24 +154,17 @@ final readonly class MediaDownloader
         }
         $scheme = strtolower($parts['scheme']);
         $host = $parts['host'];
-        $http = [
-            'method' => 'GET',
-            'header' => implode("\r\n", $headerLines),
-            'timeout' => $this->timeout,
-            'follow_location' => 0,
-            'ignore_errors' => true,
-        ];
-        if ($this->allowPrivateNetwork) {
-            $stream = @fopen($url, 'rb', false, stream_context_create(['http' => $http]));
-            if (!is_resource($stream)) {
-                throw new \RuntimeException(self::FAILED);
-            }
-
-            return $stream;
-        }
-
         $name = rtrim($host, '.');
         $literal = str_starts_with($name, '[') && str_ends_with($name, ']') ? substr($name, 1, -1) : $name;
+        $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        $target = ($parts['path'] ?? '') === '' ? '/' : $parts['path'];
+        $target .= isset($parts['query']) ? '?'.$parts['query'] : '';
+        $request = self::request($host, $parts, $target, $headerLines);
+        if ($this->allowPrivateNetwork) {
+            // The system resolver picks the address, as PHP's http wrapper did.
+            return self::exchange($scheme, $literal, $port, $literal, $request, $deadline);
+        }
+
         if (filter_var($literal, FILTER_VALIDATE_IP) !== false) {
             $addresses = [$literal];
         } elseif (strlen($name) > 253 || preg_match('/^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/iD', $name) !== 1) {
@@ -176,27 +184,195 @@ final readonly class MediaDownloader
             }
         }
 
-        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
-        $hostHeader = self::header($headerLines, 'Host') === null ? ['Host: '.$host.$port] : [];
-        $http['header'] = implode("\r\n", [...$hostHeader, ...$headerLines]);
-        $context = ['http' => $http];
-        if ($scheme === 'https') {
-            // The certificate is checked against the host name, and SNI carries it, while the
-            // socket goes to the checked address.
-            $context['ssl'] = ['peer_name' => $literal, 'verify_peer' => true, 'verify_peer_name' => true];
-        }
-        $userInfo = isset($parts['user']) ? $parts['user'].(isset($parts['pass']) ? ':'.$parts['pass'] : '').'@' : '';
-        $target = ($parts['path'] ?? '') === '' ? '/' : $parts['path'];
-        $target .= isset($parts['query']) ? '?'.$parts['query'] : '';
+        // The socket goes to a checked address; the Host header, the certificate check and SNI
+        // carry the host name.
         foreach ($addresses as $address) {
-            $pinned = $scheme.'://'.$userInfo.(str_contains($address, ':') ? "[{$address}]" : $address).$port.$target;
-            $stream = @fopen($pinned, 'rb', false, stream_context_create($context));
-            if (is_resource($stream)) {
-                return $stream;
+            try {
+                return self::exchange($scheme, $address, $port, $literal, $request, $deadline);
+            } catch (\RuntimeException $failure) {
+                if ($failure->getMessage() === self::TIMED_OUT) {
+                    throw $failure;
+                }
             }
         }
 
         throw new \RuntimeException(self::FAILED);
+    }
+
+    /**
+     * The HTTP/1.0 request of one hop: `Host` (unless given), `Connection: close`, the URL's
+     * user info as Basic authorization (unless given), and the request's header lines.
+     *
+     * @param array<string, int|string> $parts parse_url() of the hop's URL
+     * @param list<string> $headerLines
+     */
+    private static function request(string $host, array $parts, string $target, array $headerLines): string
+    {
+        $lines = ['GET '.$target.' HTTP/1.0'];
+        if (self::header($headerLines, 'Host') === null) {
+            $lines[] = 'Host: '.$host.(isset($parts['port']) ? ':'.$parts['port'] : '');
+        }
+        if (isset($parts['user']) && self::header($headerLines, 'Authorization') === null) {
+            $credentials = rawurldecode((string) $parts['user']).(isset($parts['pass']) ? ':'.rawurldecode((string) $parts['pass']) : '');
+            $lines[] = 'Authorization: Basic '.base64_encode($credentials);
+        }
+        $lines[] = 'Connection: close';
+
+        return implode("\r\n", [...$lines, ...$headerLines])."\r\n\r\n";
+    }
+
+    /**
+     * Connects to `$address`, runs the TLS handshake for https (certificate checked against
+     * `$peerName`), sends `$request` and reads the response headers, all before `$deadline`.
+     *
+     * @return array{stream: resource, headers: list<string>, rest: string}
+     */
+    private static function exchange(string $scheme, string $address, int $port, string $peerName, string $request, int $deadline): array
+    {
+        $context = stream_context_create(['ssl' => [
+            'peer_name' => $peerName,
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+            'SNI_enabled' => true,
+        ]]);
+        $endpoint = 'tcp://'.(str_contains($address, ':') ? "[{$address}]" : $address).':'.$port;
+        $stream = @stream_socket_client($endpoint, $code, $message, self::secondsLeft($deadline), STREAM_CLIENT_CONNECT, $context);
+        if (!is_resource($stream)) {
+            self::secondsLeft($deadline);
+            throw new \RuntimeException(self::FAILED);
+        }
+        try {
+            stream_set_blocking($stream, false);
+            if ($scheme === 'https') {
+                while (($secured = @stream_socket_enable_crypto($stream, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT)) === 0) {
+                    self::wait($stream, $deadline, true);
+                }
+                if ($secured !== true) {
+                    throw new \RuntimeException(self::FAILED);
+                }
+            }
+            for ($sent = 0; $sent < strlen($request);) {
+                $written = @fwrite($stream, substr($request, $sent));
+                if ($written === false) {
+                    throw new \RuntimeException(self::FAILED);
+                }
+                $sent += $written;
+                if ($written === 0) {
+                    self::wait($stream, $deadline, false);
+                }
+            }
+            $head = '';
+            while (true) {
+                $end = strpos($head, "\r\n\r\n");
+                if ($end !== false) {
+                    break;
+                }
+                if (strlen($head) > self::MAXIMUM_HEADER_BYTES) {
+                    throw new \RuntimeException(self::FAILED);
+                }
+                $chunk = fread($stream, 8192);
+                if ($chunk === false) {
+                    throw new \RuntimeException(self::FAILED);
+                }
+                if ($chunk !== '') {
+                    $head .= $chunk;
+                    continue;
+                }
+                if (feof($stream)) {
+                    throw new \RuntimeException(self::FAILED);
+                }
+                self::wait($stream, $deadline, true);
+            }
+            $headers = array_values(array_filter(
+                explode("\r\n", substr($head, 0, $end)),
+                static fn (string $line): bool => $line !== '',
+            ));
+
+            return ['stream' => $stream, 'headers' => $headers, 'rest' => substr($head, $end + 4)];
+        } catch (\Throwable $error) {
+            fclose($stream);
+            throw $error;
+        }
+    }
+
+    /**
+     * The body after the headers, until the server closes the connection.
+     *
+     * @param resource $stream A non-blocking stream.
+     */
+    private static function receive($stream, string $body, int $maximumBytes, int $deadline): string
+    {
+        while (true) {
+            if ($maximumBytes > 0 && strlen($body) > $maximumBytes) {
+                throw new \RuntimeException('Media response exceeds the configured size limit.');
+            }
+            $chunk = fread($stream, 65536);
+            if ($chunk === false) {
+                throw new \RuntimeException('Unable to read media response.');
+            }
+            if ($chunk !== '') {
+                $body .= $chunk;
+                continue;
+            }
+            if (feof($stream)) {
+                return $body;
+            }
+            self::wait($stream, $deadline, true);
+        }
+    }
+
+    /** A `Transfer-Encoding: chunked` body, decoded (RFC 9112 7.1; extensions and trailers ignored). */
+    private static function dechunk(string $body): string
+    {
+        $decoded = '';
+        $offset = 0;
+        while (true) {
+            $end = strpos($body, "\r\n", $offset);
+            $size = $end === false ? '' : trim(explode(';', substr($body, $offset, $end - $offset), 2)[0]);
+            if ($end === false || $size === '' || !ctype_xdigit($size) || strlen($size) > 8) {
+                throw new \RuntimeException('Unable to read media response.');
+            }
+            $length = (int) hexdec($size);
+            if ($length === 0) {
+                return $decoded;
+            }
+            if (strlen($body) < $end + 2 + $length + 2) {
+                throw new \RuntimeException('Unable to read media response.');
+            }
+            $decoded .= substr($body, $end + 2, $length);
+            $offset = $end + 2 + $length + 2;
+        }
+    }
+
+    /**
+     * Waits until the stream can be read (or written) before the deadline.
+     *
+     * @param resource $stream
+     */
+    private static function wait($stream, int $deadline, bool $read): void
+    {
+        $left = self::secondsLeft($deadline);
+        $readable = $read ? [$stream] : null;
+        $writable = $read ? null : [$stream];
+        $except = null;
+        $ready = @stream_select($readable, $writable, $except, (int) $left, (int) (($left - floor($left)) * 1e6));
+        if ($ready === false) {
+            throw new \RuntimeException(self::FAILED);
+        }
+        if ($ready === 0) {
+            self::secondsLeft($deadline);
+        }
+    }
+
+    /** Seconds before the deadline; throws once it has passed. */
+    private static function secondsLeft(int $deadline): float
+    {
+        $left = ($deadline - hrtime(true)) / 1e9;
+        if ($left <= 0) {
+            throw new \RuntimeException(self::TIMED_OUT);
+        }
+
+        return $left;
     }
 
     /** RFC 3986 reference resolution, without dot-segment removal (the server gets the path as sent). */

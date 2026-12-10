@@ -194,6 +194,70 @@ final class MediaDownloadSecurityTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function slowResponses(): iterable
+    {
+        yield 'body one byte every 0.5 s' => ['/drip/20'];
+        yield 'headers one byte every 0.5 s' => ['/drip-headers/20'];
+        yield 'a redirect, then a slow body' => ['/redirect?to=%2Fdrip%2F20'];
+    }
+
+    /**
+     * The timeout bounds the whole download (#474): a server that sends a byte now and then,
+     * which a per-read timeout never ends, is cut at the deadline, redirects included.
+     */
+    #[DataProvider('slowResponses')]
+    public function testTheTimeoutBoundsTheWholeDownload(string $target): void
+    {
+        $downloader = new MediaDownloader(
+            resolver: static fn (string $host): array => [self::PUBLIC_STAND_IN],
+            isPublic: static fn (string $address): bool => $address === self::PUBLIC_STAND_IN,
+            timeout: 1.0,
+        );
+        $started = hrtime(true);
+        $failure = self::failureOf(fn () => $downloader->download("http://media.test:{$this->server->port}{$target}", [], 0));
+        $elapsed = (hrtime(true) - $started) / 1e9;
+
+        self::assertSame(MediaDownloader::TIMED_OUT, $failure);
+        self::assertGreaterThanOrEqual(0.9, $elapsed);
+        self::assertLessThan(2.0, $elapsed, 'The download stops at the deadline, not at the end of the drip.');
+    }
+
+    public function testASlowDownloadWithinTheTimeoutCompletes(): void
+    {
+        $response = (new MediaDownloader(
+            resolver: static fn (string $host): array => [self::PUBLIC_STAND_IN],
+            isPublic: static fn (string $address): bool => $address === self::PUBLIC_STAND_IN,
+            timeout: 5.0,
+        ))->download("http://media.test:{$this->server->port}/drip/3", [], 0);
+
+        self::assertSame('xxx', $response['body']);
+        self::assertSame('HTTP/1.0 200 OK', $response['headers'][0] ?? null);
+    }
+
+    public function testFromUrlTakesTheTimeoutFromReqOptions(): void
+    {
+        $options = static fn (mixed $timeout): MediaFromURLOptions => new MediaFromURLOptions(
+            unsafeMime: true,
+            reqOptions: ['timeout' => $timeout],
+            allowPrivateNetwork: true,
+        );
+        $started = hrtime(true);
+        self::assertSame(
+            MediaDownloader::TIMED_OUT,
+            self::failureOf(fn () => MessageMedia::fromUrl($this->url('127.0.0.1', '/drip/20'), $options(1))),
+        );
+        self::assertLessThan(2.0, (hrtime(true) - $started) / 1e9);
+        foreach ([0, -1, 'soon', NAN, INF] as $invalid) {
+            try {
+                MessageMedia::fromUrl($this->url('127.0.0.1', '/photo.json'), $options($invalid));
+                self::fail('Accepted the timeout '.var_export($invalid, true));
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('Media request timeout must be a positive number of seconds.', $error->getMessage());
+            }
+        }
+    }
+
     public function testStickerConversionCannotBeRedirectedByAPlantedSymlink(): void
     {
         $shared = sys_get_temp_dir().'/pam-wa-shared-'.bin2hex(random_bytes(6));

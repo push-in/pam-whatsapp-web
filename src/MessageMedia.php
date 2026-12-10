@@ -98,7 +98,12 @@ final readonly class MessageMedia implements MessageContent, MessageMediaMetadat
             }
             $responseHeaders = [];
         } else {
-            $response = (new MediaDownloader($options->allowPrivateNetwork))->download($url, $headerLines, $maximumBytes);
+            $timeout = $request['timeout'] ?? MediaDownloader::DEFAULT_TIMEOUT_SECONDS;
+            if ((!is_int($timeout) && !is_float($timeout)) || !is_finite((float) $timeout) || $timeout <= 0) {
+                throw new \InvalidArgumentException('Media request timeout must be a positive number of seconds.');
+            }
+            $response = (new MediaDownloader($options->allowPrivateNetwork, timeout: (float) $timeout))
+                ->download($url, $headerLines, $maximumBytes);
             $data = $response['body'];
             $responseHeaders = $response['headers'];
         }

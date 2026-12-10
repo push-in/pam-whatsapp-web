@@ -4,6 +4,19 @@ All notable changes to PAM WhatsApp Web will be documented here.
 
 ## Unreleased
 
+### Security
+
+- `MessageMedia::fromUrl()` has a deadline for the whole download (CWE-400). Its 30-second
+  `timeout` was the HTTP stream's timeout, which applies to each read: a server that sent one
+  byte every 29 seconds, in the headers or the body, held the call (and the worker or the
+  `Client` loop) for as long as it wanted, through up to 10 redirects. Connecting, the TLS
+  handshake, sending the request, the response headers and the body now share one monotonic
+  deadline across every hop, and the download throws
+  `RuntimeException('Media download timed out.')` when it passes. `reqOptions: ['timeout' =>
+  $seconds]` sets it (30 by default). Each hop is the same HTTP/1.0 request as before, now
+  sent over a socket the downloader reads itself; `Transfer-Encoding: chunked` answers are
+  decoded.
+
 ## 1.3.1 - 2026-12-10
 
 ### Security
