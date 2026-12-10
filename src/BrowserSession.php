@@ -258,7 +258,7 @@ final class BrowserSession implements Session
             && is_string($media['mimetype'] ?? null)
             && str_starts_with($media['mimetype'], 'video/')
         ) {
-            $formatted = (new StickerFormatter($this->options->ffmpegPath))->formatVideo(new MessageMedia(
+            $formatted = (new StickerFormatter($this->options->ffmpegPath, $this->options->ffmpegTimeoutSeconds))->formatVideo(new MessageMedia(
                 $media['mimetype'],
                 is_string($media['data'] ?? null) ? $media['data'] : '',
                 is_string($media['filename'] ?? null) ? $media['filename'] : null,

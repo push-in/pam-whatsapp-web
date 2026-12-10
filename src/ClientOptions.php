@@ -41,6 +41,7 @@ final readonly class ClientOptions
         public int $reconnectMaxAttempts = 3,
         public int $reconnectDelayMs = 1_000,
         public ?\Closure $logger = null,
+        public float $ffmpegTimeoutSeconds = 60.0,
     ) {
         if ($browserTimeoutSeconds <= 0.0 || $authenticationTimeoutSeconds <= 0.0) {
             throw new \InvalidArgumentException('Browser and authentication timeouts must be positive.');
@@ -50,6 +51,9 @@ final readonly class ClientOptions
         }
         if ($qrMaxRetries < 0 || $takeoverTimeoutMs < 0) {
             throw new \InvalidArgumentException('QR retries and takeover timeout cannot be negative.');
+        }
+        if (!($ffmpegTimeoutSeconds > 0.0) || $ffmpegTimeoutSeconds > 3600.0) {
+            throw new \InvalidArgumentException('FFmpeg timeout must be between 0 and 3600 seconds.');
         }
         if ($reconnectMaxAttempts < 1 || $reconnectMaxAttempts > 10 || $reconnectDelayMs < 0) {
             throw new \InvalidArgumentException('Reconnect attempts or delay are invalid.');
