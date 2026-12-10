@@ -4,6 +4,8 @@ All notable changes to PAM WhatsApp Web will be documented here.
 
 ## Unreleased
 
+## 1.2.3 - 2026-12-10
+
 ### Security
 
 - `MessageMedia::fromUrl()` no longer downloads from internal addresses (SSRF).
