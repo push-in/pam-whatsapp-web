@@ -21,6 +21,19 @@ use PHPUnit\Framework\TestCase;
 final class MediaDownloadSecurityTest extends TestCase
 {
     private const string PUBLIC_STAND_IN = '127.0.0.2';
+    /** Credential headers in the case an application may write them, and two that are not. */
+    private const array REQUEST_HEADERS = [
+        'authorization: Bearer SECRET-556',
+        'COOKIE: sid=COOKIE-556',
+        'Proxy-Authorization: Basic cHJveHk6c2VjcmV0',
+        'Accept: image/*',
+        'X-Trace: 556',
+    ];
+    private const array SENT_CREDENTIALS = [
+        'authorization' => 'Bearer SECRET-556',
+        'cookie' => 'sid=COOKIE-556',
+        'proxy-authorization' => 'Basic cHJveHk6c2VjcmV0',
+    ];
 
     private MediaHttpServer $server;
 
@@ -131,6 +144,73 @@ final class MediaDownloadSecurityTest extends TestCase
 
         self::assertSame('{"secret":"internal"}', $response['body']);
         self::assertSame(self::PUBLIC_STAND_IN.' /final '.self::PUBLIC_STAND_IN.":{$this->server->port}", $this->server->requests()[1] ?? null);
+    }
+
+    /**
+     * Credentials stay on the first URL's origin (#556): a redirect to another host or port drops
+     * them for that hop and every later one, whatever the case of the header name.
+     *
+     * @return iterable<string, array{\Closure(int, int): string, int}>
+     */
+    public static function crossOriginRedirects(): iterable
+    {
+        yield 'another host' => [static fn (int $port, int $other): string => "http://other.test:{$port}/final", 1];
+        yield 'another port of the same host' => [static fn (int $port, int $other): string => "http://media.test:{$other}/final", 1];
+        yield 'another host, then back to the first one' => [
+            static fn (int $port, int $other): string => "http://other.test:{$port}/redirect?to=".rawurlencode("http://media.test:{$port}/final"),
+            2,
+        ];
+    }
+
+    /** @param \Closure(int, int): string $to */
+    #[DataProvider('crossOriginRedirects')]
+    public function testCredentialsDoNotFollowARedirectToAnotherOrigin(\Closure $to, int $laterHops): void
+    {
+        $other = new MediaHttpServer(self::PUBLIC_STAND_IN);
+        try {
+            $response = $this->downloader(static fn (string $host): array => [self::PUBLIC_STAND_IN])->download(
+                "http://media.test:{$this->server->port}/redirect?to=".rawurlencode($to($this->server->port, $other->port)),
+                self::REQUEST_HEADERS,
+                0,
+            );
+            self::assertSame('{"secret":"internal"}', $response['body']);
+            $hops = [...$this->server->requestHeaders(), ...$other->requestHeaders()];
+        } finally {
+            $other->stop();
+        }
+        self::assertCount(1 + $laterHops, $hops);
+        self::assertSame(self::SENT_CREDENTIALS, array_intersect_key($hops[0], self::SENT_CREDENTIALS), 'The first origin gets the credentials.');
+        foreach (array_slice($hops, 1) as $hop) {
+            self::assertSame([], array_intersect_key($hop, self::SENT_CREDENTIALS), 'No credential after the origin changed.');
+            self::assertSame(['accept' => 'image/*', 'x-trace' => '556'], array_intersect_key($hop, ['accept' => 0, 'x-trace' => 0]));
+        }
+    }
+
+    public function testCredentialsFollowARedirectWithinTheOrigin(): void
+    {
+        $port = $this->server->port;
+        $this->downloader(static fn (string $host): array => [self::PUBLIC_STAND_IN])->download(
+            "http://media.test:{$port}/redirect?to=".rawurlencode("http://MEDIA.test.:{$port}/redirect?to=%2Ffinal"),
+            self::REQUEST_HEADERS,
+            0,
+        );
+        $hops = $this->server->requestHeaders();
+        self::assertCount(3, $hops);
+        foreach ($hops as $hop) {
+            self::assertSame(self::SENT_CREDENTIALS + ['accept' => 'image/*', 'x-trace' => '556'], array_intersect_key($hop, self::SENT_CREDENTIALS + ['accept' => 0, 'x-trace' => 0]));
+        }
+    }
+
+    public function testOriginsCompareSchemeHostAndPort(): void
+    {
+        self::assertTrue(MediaDownloader::sameOrigin('https://media.test/a', 'https://Media.Test.:443/b?c'));
+        self::assertTrue(MediaDownloader::sameOrigin('http://user:pass@media.test/a', 'HTTP://media.test:80/'));
+        self::assertTrue(MediaDownloader::sameOrigin('http://[::1]:8080/', 'http://[::1]:8080/x'));
+        self::assertFalse(MediaDownloader::sameOrigin('https://media.test/a', 'http://media.test/a'), 'An https to http downgrade');
+        self::assertFalse(MediaDownloader::sameOrigin('https://media.test/a', 'https://media.test:8443/a'));
+        self::assertFalse(MediaDownloader::sameOrigin('http://media.test/a', 'http://media.test.evil.test/a'));
+        self::assertFalse(MediaDownloader::sameOrigin('http://media.test/a', 'file:///etc/hostname'));
+        self::assertFalse(MediaDownloader::sameOrigin('not a url', 'not a url'));
     }
 
     public function testRedirectsToOtherSchemesAndRedirectLoopsFail(): void

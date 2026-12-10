@@ -2,7 +2,7 @@
 
 All notable changes to PAM WhatsApp Web will be documented here.
 
-## Unreleased
+## 1.3.2 - 2026-12-10
 
 ### Security
 
@@ -16,6 +16,17 @@ All notable changes to PAM WhatsApp Web will be documented here.
   $seconds]` sets it (30 by default). Each hop is the same HTTP/1.0 request as before, now
   sent over a socket the downloader reads itself; `Transfer-Encoding: chunked` answers are
   decoded.
+- `MessageMedia::fromUrl()` no longer sends credentials to another origin on a redirect
+  (CWE-522, the class of CVE-2022-0235 in node-fetch). The headers of `reqOptions['headers']`
+  went to every hop, so an `Authorization` or `Cookie` meant for your API reached whatever
+  host a `302` from it (or an open redirect on it) pointed to. A redirect to another scheme,
+  host or port, an https to http downgrade included, now drops `Authorization`,
+  `Proxy-Authorization` and `Cookie` (any letter case) for that hop and every later one, as
+  curl without `--location-trusted`, Guzzle and node-fetch do. Other headers still follow,
+  and redirects within the origin keep the credentials. The browser-side download
+  (`MediaFromURLOptions::$client`) goes through the browser's `fetch()`, which drops
+  `Authorization` on a cross-origin redirect (Chromium 119 and later) and never sends a
+  `Cookie` or `Proxy-Authorization` a script sets.
 
 ## 1.3.1 - 2026-12-10
 

@@ -23,6 +23,11 @@ use IPLib\Range\Type;
  * so a server that sends one byte at a time cannot hold the caller past it. Each hop is an
  * HTTP/1.0 request (as PHP's http wrapper sends) over a socket this class reads itself.
  *
+ * A redirect to another origin (scheme, host or port; an https to http downgrade included) drops
+ * the `Authorization`, `Proxy-Authorization` and `Cookie` request headers, for that hop and every
+ * later one, even back on the first origin, as curl (without `--location-trusted`), Guzzle and
+ * node-fetch do.
+ *
  * @internal
  */
 final readonly class MediaDownloader
@@ -35,6 +40,8 @@ final readonly class MediaDownloader
     private const int MAXIMUM_HEADER_BYTES = 65536;
     private const int MAXIMUM_REDIRECTS = 10;
     private const array REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+    /** Request headers that carry credentials: never sent past the first URL's origin. */
+    private const array CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'cookie'];
 
     /** @var \Closure(string): list<string> */
     private \Closure $resolver;
@@ -69,6 +76,7 @@ final readonly class MediaDownloader
     public function download(string $url, array $headerLines, int $maximumBytes): array
     {
         $deadline = hrtime(true) + (int) ceil($this->timeout * 1e9);
+        $origin = $url;
         for ($redirects = 0; ; $redirects++) {
             $response = $this->open($url, $headerLines, $deadline);
             $stream = $response['stream'];
@@ -81,6 +89,9 @@ final readonly class MediaDownloader
                         throw new \RuntimeException(self::FAILED);
                     }
                     $url = self::resolveLocation($url, $location);
+                    if (!self::sameOrigin($origin, $url)) {
+                        $headerLines = self::withoutCredentials($headerLines);
+                    }
                     continue;
                 }
                 if ($status < 200 || $status > 299) {
@@ -118,6 +129,18 @@ final readonly class MediaDownloader
         }
 
         return $data;
+    }
+
+    /**
+     * Whether two http(s) URLs have the same origin (RFC 6454): scheme, host and port, compared
+     * case-insensitively, a trailing dot of the host ignored and the default port filled in. A URL
+     * that does not parse has no origin.
+     */
+    public static function sameOrigin(string $first, string $second): bool
+    {
+        $origin = self::origin($first);
+
+        return $origin !== null && $origin === self::origin($second);
     }
 
     public static function isPublicAddress(string $address): bool
@@ -404,6 +427,29 @@ final readonly class MediaDownloader
         }
 
         return $authority.substr($path, 0, (int) strrpos($path, '/') + 1).$location;
+    }
+
+    private static function origin(string $url): ?string
+    {
+        $parts = parse_url($url);
+        $scheme = strtolower(is_array($parts) ? (string) ($parts['scheme'] ?? '') : '');
+        if (!is_array($parts) || !in_array($scheme, ['http', 'https'], true) || !is_string($parts['host'] ?? null)) {
+            return null;
+        }
+
+        return $scheme.'://'.strtolower(rtrim($parts['host'], '.')).':'.($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+    }
+
+    /**
+     * @param list<string> $headerLines
+     * @return list<string>
+     */
+    private static function withoutCredentials(array $headerLines): array
+    {
+        return array_values(array_filter(
+            $headerLines,
+            static fn (string $line): bool => !in_array(strtolower(trim(explode(':', $line, 2)[0])), self::CREDENTIAL_HEADERS, true),
+        ));
     }
 
     /** @param list<string> $headers */

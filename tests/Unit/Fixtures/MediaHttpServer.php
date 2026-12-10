@@ -43,11 +43,25 @@ final class MediaHttpServer
         return $lines === false ? [] : $lines;
     }
 
+    /** @return list<array<string, string>> The headers of each request (lowercased names), in order. */
+    public function requestHeaders(): array
+    {
+        $lines = @file($this->log.'.headers', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $requests = [];
+        foreach ($lines === false ? [] : $lines as $line) {
+            $headers = json_decode($line, true, 4, JSON_THROW_ON_ERROR);
+            $requests[] = is_array($headers) ? array_map(strval(...), $headers) : [];
+        }
+
+        return $requests;
+    }
+
     public function stop(): void
     {
         proc_terminate($this->process);
         proc_close($this->process);
         @unlink($this->log);
+        @unlink($this->log.'.headers');
     }
 
     private static function freePort(string $host): int

@@ -245,11 +245,20 @@ The address rules are those of `nimbus-notifications-webhook`.
 The download stops at 16 MiB, WhatsApp's media limit; set
 `reqOptions: ['size' => $bytes]` for another limit, or `0` for none.
 
-It also has 30 seconds in all, redirects included: connecting, the TLS
-handshake, the response headers and the body share one deadline, so a server
-that sends one byte at a time cannot hold the worker. Past it, `fromUrl()`
-throws `RuntimeException('Media download timed out.')`. Set
-`reqOptions: ['timeout' => $seconds]` for another deadline.
+It also has a 30-second deadline, redirects included: connecting, the TLS
+handshake, sending the request, the response headers and the body share it,
+so a server that sends one byte at a time cannot hold the worker. Past it,
+`fromUrl()` throws `RuntimeException('Media download timed out.')`. Set
+`reqOptions: ['timeout' => $seconds]` for another deadline. Looking up each
+host name is not part of it: that waits on the system resolver, within its
+own timeouts (`/etc/resolv.conf`).
+
+Credentials you pass in `reqOptions['headers']` stay on the URL's origin. A
+redirect to another scheme, host or port (an https to http downgrade
+included) drops `Authorization`, `Proxy-Authorization` and `Cookie`, in any
+letter case, for that hop and every later one, even if a later redirect
+comes back, as curl (without `--location-trusted`), Guzzle and node-fetch do.
+Other headers, such as `Accept`, are sent to every hop.
 
 To download from your own network, opt out. This is unsafe when users choose
 the URL:

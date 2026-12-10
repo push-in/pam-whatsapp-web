@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 // HTTP test server for MediaHttpServer. Listens on every `tcp://host:port` argument after the log
 // file, writes "ready" to stdout, answers one request per connection, and logs
-// "<local address> <target> <Host header>" per request. Routes:
+// "<local address> <target> <Host header>" per request, and the request's headers as one JSON
+// object per line (lowercased names) to "<log>.headers". Routes:
 // - `/redirect?to=<url>`: 302 to that URL, `/loop` a 302 to itself;
 // - `/bytes/<n>`: n bytes of `a` with Content-Length, `/stream/<n>` the same without it;
 // - `/status/<code>`: that status;
@@ -43,6 +44,12 @@ while (true) {
         $host = preg_match('/^host:\s*(\S+)/mi', $head, $match) === 1 ? $match[1] : '-';
         $local = (string) stream_socket_get_name($client, false);
         file_put_contents($log, substr($local, 0, (int) strrpos($local, ':'))." {$target} {$host}\n", FILE_APPEND);
+        $received = [];
+        foreach (array_slice(explode("\r\n", substr($head, 0, (int) strpos($head, "\r\n\r\n"))), 1) as $line) {
+            [$name, $value] = array_pad(explode(':', $line, 2), 2, '');
+            $received[strtolower(trim($name))] = trim($value);
+        }
+        file_put_contents($log.'.headers', json_encode($received, JSON_THROW_ON_ERROR)."\n", FILE_APPEND);
         $path = (string) parse_url($target, PHP_URL_PATH);
         parse_str((string) parse_url($target, PHP_URL_QUERY), $query);
         $location = $path === '/loop' ? '/loop' : ($path === '/redirect' && is_string($query['to'] ?? null) ? $query['to'] : null);
