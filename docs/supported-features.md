@@ -81,7 +81,7 @@ $client->sendVideoToNumber($phone, __DIR__.'/animation.mp4', asGif: true);
 $client->sendStickerToNumber($phone, __DIR__.'/sticker.webp', 'My pack', 'My app');
 ```
 
-Video-to-sticker conversion uses the `ffmpegPath` configured in `ClientOptions`.
+Video-to-sticker conversion uses the `ffmpegPath` configured in `ClientOptions`, and stops FFmpeg after `ffmpegTimeoutSeconds` (60 s by default). Sticker videos usually come from contacts: keep the deadline short enough that a slow conversion cannot tie up a worker.
 
 <!-- feature:receive-media -->
 ### Receive images, audio, video, and documents ✅
