@@ -87,11 +87,19 @@ Video-to-sticker conversion uses the `ffmpegPath` configured in `ClientOptions`.
 ### Receive images, audio, video, and documents ✅
 
 ```php
+use Pam\WhatsApp\Exception\MediaTooLargeException;
+
 $client->onMessage(static function (MessageReceived $event): void {
     $message = $event->message;
     if (!$message->hasMedia) return;
 
-    $media = $message->downloadMedia();
+    try {
+        // Anyone who can message the account chooses the file size: set a limit.
+        $media = $message->downloadMedia(maxBytes: 8 * 1024 * 1024);
+    } catch (MediaTooLargeException $exception) {
+        $message->reply('Files up to 8 MB, please.');
+        return;
+    }
     if ($media !== null) {
         $binary = base64_decode($media->data, true);
         if ($binary !== false) {
@@ -101,7 +109,10 @@ $client->onMessage(static function (MessageReceived $event): void {
 });
 ```
 
-Use `downloadMediaStream()` for large files, as shown later in this README.
+`downloadMedia(maxBytes: …)` refuses larger media before it reaches PHP. For
+large files, use `downloadMediaStream()` and stop reading at your own limit,
+as the README shows. An exception thrown by a listener is logged and reported
+to `onListenerFailure()`; the client keeps handling the next events.
 
 <!-- feature:send-contact-cards -->
 ### Send contact cards ✅

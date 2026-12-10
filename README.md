@@ -206,11 +206,22 @@ $media = $message->downloadMediaStream(new MediaStreamOptions(
 ));
 
 if ($media !== null) {
+    $received = 0;
     foreach ($media->stream as $chunk) {
+        $received += strlen($chunk);
+        if ($received > 100 * 1024 * 1024) {
+            $media->stream->close(); // stop at your own limit
+            break;
+        }
         // Persist or forward each binary chunk.
     }
 }
 ```
+
+For small files, `downloadMedia(maxBytes: $bytes)` throws
+`MediaTooLargeException` for larger media without transferring it: the size the
+sender declared is checked before the download, and the real size before the
+file is sent to PHP.
 
 #### Send media from a URL
 
@@ -245,6 +256,21 @@ MessageMedia::fromUrl($internalUrl, new MediaFromURLOptions(allowPrivateNetwork:
 
 Downloads through the page (`client:`) use the browser's `fetch`, where CORS
 and Private Network Access apply instead.
+
+#### Listener failures
+
+An exception thrown by one of your listeners does not stop the client. It is
+logged through `ClientOptions::logger` (or `error_log()` when there is no logger
+and no failure listener), reported to `onListenerFailure()`, and the next
+listeners and events still run; the client state does not change:
+
+```php
+use Pam\WhatsApp\Event\ListenerFailed;
+
+$client->onListenerFailure(static function (ListenerFailed $failure): void {
+    error_log((string) $failure->exception); // or send it to your error tracker
+});
+```
 
 <a id="supported-features"></a>
 ## <picture><img src=".github/assets/icons/star.svg" width="22" height="22" alt=""></picture> Upstream supported-feature status

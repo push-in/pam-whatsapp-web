@@ -4,6 +4,30 @@ All notable changes to PAM WhatsApp Web will be documented here.
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-10
+
+### Security
+
+- An exception thrown by an application listener no longer stops the client.
+  Before, `Client::run()` ended with `BridgeException`, the client stayed
+  `Failed`, and only `reconnect()` (a new browser) brought it back: any contact
+  could do that again and again by sending a document too large to download, with
+  the media example of the docs. Each listener now runs on its own: its
+  exception is logged (`ClientOptions::logger`, or `error_log()` without a
+  logger or failure listener), reported to the new `Client::onListenerFailure()`
+  as `Event\ListenerFailed`, and the next listeners and events still run. Only
+  failures of the bridge itself (an invalid payload) mark the client `Failed`.
+  This includes the delivery listeners (`onMessageSent()` and the rest).
+- `Message::downloadMedia(?int $maxBytes = null)`: with a limit, larger media
+  throws `Exception\MediaTooLargeException` (`size`, `limit`) without being
+  transferred. The bridge checks the size the sender declared before the
+  download and the real size before encoding the file for PHP.
+
+**Upgrade note:** an application that relied on a listener exception to stop
+`run()` calls `$client->destroy()` instead, or rethrows from its own code
+outside the listener. `EventDispatcher` used on its own still propagates
+listener exceptions.
+
 ## 1.2.3 - 2026-12-10
 
 ### Security

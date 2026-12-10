@@ -1546,8 +1546,18 @@ final class BridgeScript
                     return null;
                 }
                 if (method === 'downloadMessageMedia') {
+                    // args[1], when given, is the most bytes the caller accepts. The size the
+                    // sender declared is checked before downloading, the real size before
+                    // encoding: an oversized file never crosses to PHP.
+                    const maxBytes = args[1] ?? null;
+                    if (maxBytes !== null && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) {
+                        throw new Error('Media size limit is invalid.');
+                    }
+                    const tooLarge = (size) => maxBytes !== null && size > maxBytes ? { tooLarge: true, size } : null;
                     const message = await getMessageModel(args[0]);
                     if (!message?.mediaData || message.mediaData.mediaStage === 'REUPLOADING') return null;
+                    const declared = Number(message.size);
+                    if (Number.isSafeInteger(declared) && tooLarge(declared)) return tooLarge(declared);
                     await message.downloadMedia({
                         downloadEvenIfExpensive: true,
                         rmrReason: 1,
@@ -1559,6 +1569,7 @@ final class BridgeScript
                             .InMemoryMediaBlobCache.get(message.mediaObject?.filehash);
                         const blob = cached ?? message.mediaObject?.mediaBlob?.forceToBlob?.();
                         if (blob) {
+                            if (tooLarge(blob.size)) return tooLarge(blob.size);
                             return {
                                 data: await globalThis.WWebJS.arrayBufferToBase64Async(await blob.arrayBuffer()),
                                 mimetype: message.mimetype,
@@ -1577,6 +1588,7 @@ final class BridgeScript
                             signal: new AbortController().signal,
                             downloadQpl: qpl,
                         });
+                        if (tooLarge(data.byteLength)) return tooLarge(data.byteLength);
                         return {
                             data: await globalThis.WWebJS.arrayBufferToBase64Async(data),
                             mimetype: message.mimetype,
