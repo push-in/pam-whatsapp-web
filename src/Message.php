@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pam\WhatsApp;
 
+use Pam\WhatsApp\Exception\MediaTooLargeException;
 use Pam\WhatsApp\Contract\MessageData;
 use Pam\WhatsApp\Contract\MessageContent;
 use Pam\WhatsApp\Contract\Session;
@@ -263,22 +264,38 @@ final class Message
 
     /**
      * The whole file in memory, in one DevTools message: for media from other people,
-     * whose size they choose, prefer downloadMediaStream().
+     * whose size they choose, pass `$maxBytes` or prefer downloadMediaStream().
+     *
+     * @param int|null $maxBytes The most bytes to accept. Larger media throws
+     *     MediaTooLargeException without being transferred: the sender's declared size is
+     *     checked before the download, and the real size before it is sent to PHP.
      */
-    public function downloadMedia(): ?MessageMedia
+    public function downloadMedia(?int $maxBytes = null): ?MessageMedia
     {
+        if ($maxBytes !== null && $maxBytes < 1) {
+            throw new \InvalidArgumentException('Media size limit must be a positive number of bytes.');
+        }
         if (!$this->hasMedia) {
             return null;
         }
-        $value = $this->session->invoke('downloadMessageMedia', [$this->id->serialized]);
+        $arguments = $maxBytes === null ? [$this->id->serialized] : [$this->id->serialized, $maxBytes];
+        $value = $this->session->invoke('downloadMessageMedia', $arguments);
         if ($value === null) {
             return null;
         }
         $media = Payload::object($value, 'Downloaded media');
+        if ($maxBytes !== null && ($media['tooLarge'] ?? false) === true) {
+            throw new MediaTooLargeException(Payload::int($media, 'size'), $maxBytes);
+        }
+        $data = Payload::string($media, 'data');
+        $size = intdiv(strlen($data), 4) * 3 - strlen($data) + strlen(rtrim($data, '='));
+        if ($maxBytes !== null && $size > $maxBytes) {
+            throw new MediaTooLargeException($size, $maxBytes);
+        }
 
         return new MessageMedia(
             Payload::string($media, 'mimetype'),
-            Payload::string($media, 'data'),
+            $data,
             $this->optionalString($media, 'filename'),
             $this->optionalInt($media, 'filesize'),
         );

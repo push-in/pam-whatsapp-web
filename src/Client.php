@@ -10,6 +10,7 @@ use Pam\WhatsApp\Bridge\BridgeEvent;
 use Pam\WhatsApp\Contract\MessageData;
 use Pam\WhatsApp\Contract\MessageContent;
 use Pam\WhatsApp\Contract\Session;
+use Pam\WhatsApp\Event\ListenerFailed;
 use Pam\WhatsApp\Event\Authenticated;
 use Pam\WhatsApp\Event\ClientError;
 use Pam\WhatsApp\Event\Disconnected;
@@ -57,12 +58,15 @@ final class Client
     /** @var array<int, list<callable(MessageAcknowledged): void>> */
     private array $deliveryListeners = [];
 
+    /** @var list<callable(ListenerFailed): void> */
+    private array $listenerFailureListeners = [];
+
     public function __construct(?ClientOptions $options = null)
     {
         $options ??= new ClientOptions();
         $this->options = $options;
         $this->session = $options->session ?? BrowserSession::create($options);
-        $this->events = new EventDispatcher();
+        $this->events = new EventDispatcher($this->listenerFailed(...));
         if ($this->session instanceof BrowserSession) {
             $this->session->setupAuthStrategy($this);
             $this->pupBrowser = $this->session->currentBrowser();
@@ -138,6 +142,21 @@ final class Client
     public function onMessageFailed(callable $listener): self
     {
         $this->deliveryListeners[DeliveryEventType::Failed->value][] = $listener;
+
+        return $this;
+    }
+
+    /**
+     * Called when one of the application's event listeners throws. The client logs the failure
+     * (`ClientOptions::logger`, or `error_log()` when there is neither a logger nor a listener
+     * here) and goes on delivering events; the state stays as it was. An exception thrown by
+     * this listener is ignored.
+     *
+     * @param callable(ListenerFailed): void $listener
+     */
+    public function onListenerFailure(callable $listener): self
+    {
+        $this->listenerFailureListeners[] = $listener;
 
         return $this;
     }
@@ -1007,6 +1026,34 @@ final class Client
         }
     }
 
+    /**
+     * An application listener threw. It is the application's failure, not the bridge's: the
+     * client keeps its state and the next listeners and events still run, so one message that
+     * makes a listener fail (a document too large to download, say) cannot stop `run()`.
+     */
+    private function listenerFailed(EventType $type, \Throwable $exception): void
+    {
+        $context = ['event' => $type->name, 'exception' => $exception::class, 'error' => $exception->getMessage()];
+        $this->log(LogLevel::Error, 'WhatsApp event listener failed.', $context);
+        if ($this->options->logger === null && $this->listenerFailureListeners === []) {
+            error_log(sprintf(
+                'PAM WhatsApp: a %s listener failed: %s: %s',
+                $type->name,
+                $exception::class,
+                $exception->getMessage(),
+            ));
+        }
+        $failure = new ListenerFailed($type, $exception);
+        foreach ($this->listenerFailureListeners as $listener) {
+            try {
+                $listener($failure);
+            } catch (\Throwable) {
+                // Reporting a failure must not stop the client either.
+            }
+        }
+    }
+
+    /** Failures of the bridge itself (an invalid payload) mark the client Failed; listener failures never reach here. */
     private function handleBridgeEvent(BridgeEvent $event): void
     {
         try {
@@ -1181,7 +1228,7 @@ final class Client
         };
         if ($derived !== null) {
             foreach ($this->deliveryListeners[$derived->value] ?? [] as $listener) {
-                $listener($acknowledged);
+                $this->events->call($event->type, $listener, $acknowledged);
             }
         }
     }
