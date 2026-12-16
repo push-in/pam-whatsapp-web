@@ -22,6 +22,37 @@ use Pam\WhatsApp\MediaStreamOptions;
 
 const MAX_BYTES = 100 * 1024 * 1024;
 
+// The sender picks the file name and the mimetype. The extension comes from a
+// short list of media mimetypes, never from the file name: a name ending in
+// .php or .html must not become a script if the folder is ever served.
+const EXTENSIONS = [
+    'image/jpeg' => 'jpg',
+    'image/png' => 'png',
+    'image/webp' => 'webp',
+    'image/gif' => 'gif',
+    'video/mp4' => 'mp4',
+    'audio/ogg' => 'ogg',
+    'audio/opus' => 'opus',
+    'audio/mpeg' => 'mp3',
+    'audio/mp4' => 'm4a',
+    'application/pdf' => 'pdf',
+];
+
+function extensionFor(string $mimetype): string
+{
+    // "audio/ogg; codecs=opus" -> "audio/ogg"
+    $type = strtolower(trim(explode(';', $mimetype, 2)[0]));
+
+    return EXTENSIONS[$type] ?? 'bin';
+}
+
+// Sender text goes to the terminal: replace control characters, so an escape
+// sequence in a mimetype cannot clear the screen or forge output.
+function printable(string $text): string
+{
+    return preg_replace('/\p{Cc}/u', '?', $text) ?? preg_replace('/[^\x20-\x7E]/', '?', $text) ?? '';
+}
+
 $directory = __DIR__.'/downloads';
 if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
     fwrite(STDERR, "Cannot create {$directory}\n");
@@ -42,12 +73,8 @@ $client->onMessage(static function (MessageReceived $event) use ($directory): vo
         return;
     }
 
-    // Never trust the sender's file name for the path: keep only a safe extension.
-    $extension = strtolower(pathinfo($media->filename ?? '', PATHINFO_EXTENSION));
-    if (preg_match('/^[a-z0-9]{1,8}$/', $extension) !== 1) {
-        $extension = 'bin';
-    }
-    $path = sprintf('%s/%s-%s.%s', $directory, date('Ymd-His'), bin2hex(random_bytes(4)), $extension);
+    // Never use the sender's file name for the path.
+    $path = sprintf('%s/%s-%s.%s', $directory, date('Ymd-His'), bin2hex(random_bytes(4)), extensionFor($media->mimetype));
     $file = fopen($path, 'xb');
     if ($file === false) {
         $media->stream->close();
@@ -70,10 +97,10 @@ $client->onMessage(static function (MessageReceived $event) use ($directory): vo
 
     if (!$complete) {
         unlink($path);
-        printf("Skipped %s media from %s: larger than %d bytes\n", $media->mimetype, $event->message->from, MAX_BYTES);
+        printf("Skipped %s media from %s: larger than %d bytes\n", printable($media->mimetype), printable($event->message->from), MAX_BYTES);
         return;
     }
-    printf("Saved %s (%s, %d bytes) from %s\n", $path, $media->mimetype, $size, $event->message->from);
+    printf("Saved %s (%s, %d bytes) from %s\n", $path, printable($media->mimetype), $size, printable($event->message->from));
 });
 
 $client->initialize();

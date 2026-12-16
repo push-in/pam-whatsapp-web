@@ -51,7 +51,8 @@ $client->sendMessage($chatId, 'Hello using a resolved chat ID.');
 
 ```php
 $client->onMessage(static function (MessageReceived $event): void {
-    printf("%s: %s\n", $event->message->from, $event->message->body);
+    // Other people write the text: drop control characters (terminal escapes).
+    printf("%s: %s\n", $event->message->from, preg_replace('/\p{Cc}/u', '?', $event->message->body) ?? '');
 });
 ```
 
