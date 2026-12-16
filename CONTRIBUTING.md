@@ -34,9 +34,11 @@ The unit and static-analysis checks do not need a WhatsApp account. Browser inte
 
 ```bash
 composer test:integration
-composer auth:enroll
-composer test:authenticated
+PAM_WWEB_AUTH_PATH="$HOME/.local/state/pam-wweb-certification" composer auth:enroll
+PAM_WWEB_AUTH_PATH="$HOME/.local/state/pam-wweb-certification" composer test:authenticated
 ```
+
+`auth:enroll` and `test:authenticated` stop unless `PAM_WWEB_AUTH_PATH` names the profile root. Point it to a directory outside the clone: under the repository, a profile can land somewhere `.gitignore` does not cover.
 
 `auth:enroll` opens a visible Chrome window so you can scan the QR code and persist a dedicated `LocalAuth` profile. Use a test account and a dedicated profile, not a personal production session. Authenticated scenarios may send messages or mutate the configured test data; read `CERTIFICATION.md` and its explicit mutation guards before enabling them.
 
