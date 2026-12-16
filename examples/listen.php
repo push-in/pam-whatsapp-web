@@ -13,6 +13,13 @@ use Pam\WhatsApp\Event\QrCodeReceived;
 use Pam\WhatsApp\Event\Ready;
 use Pam\WhatsApp\TerminalQrCode;
 
+// Message text and sender come from other people: replace control characters
+// before printing, so an escape sequence cannot clear the screen or forge output.
+function printable(string $text): string
+{
+    return preg_replace('/\p{Cc}/u', '?', $text) ?? preg_replace('/[^\x20-\x7E]/', '?', $text) ?? '';
+}
+
 $client = new Client(new ClientOptions(
     authStrategy: new LocalAuth(new LocalAuthOptions(
         clientId: 'main',
@@ -33,7 +40,7 @@ $client->onMessage(static function (MessageReceived $event): void {
     $message = $event->message;
     $body = $message->body !== '' ? $message->body : '['.$message->type->name.']';
 
-    printf("[%s] %s: %s\n", date('H:i:s', $message->timestamp), $message->from, $body);
+    printf("[%s] %s: %s\n", date('H:i:s', $message->timestamp), printable($message->from), printable($body));
 });
 
 $client->initialize();

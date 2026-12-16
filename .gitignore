@@ -6,3 +6,4 @@
 # WhatsApp Web authentication (LocalAuth/RemoteAuth default and the examples): never commit
 .wwebjs_auth/
 .sessions/
+/examples/downloads/
