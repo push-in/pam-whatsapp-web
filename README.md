@@ -153,6 +153,8 @@ $client->sendDocumentToNumber('+55 11 99999-9999', __DIR__.'/invoice.pdf');
 $client->sendStickerToNumber('+55 11 99999-9999', __DIR__.'/sticker.webp', 'Pack name', 'Author');
 ```
 
+> [`examples/send-media.php`](examples/send-media.php) picks the call by file type: `pam examples/send-media.php '+55 11 99999-9999' photo.jpg 'Photo caption'`.
+
 #### Observe delivery
 
 ```php
@@ -217,6 +219,8 @@ if ($media !== null) {
     }
 }
 ```
+
+> [`examples/download-media.php`](examples/download-media.php) saves every received file this way, under a name it picks itself, and stops at 100 MiB.
 
 For small files, `downloadMedia(maxBytes: $bytes)` throws
 `MediaTooLargeException` for larger media without transferring it: the size the
