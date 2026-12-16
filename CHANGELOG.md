@@ -9,7 +9,8 @@ All notable changes to PAM WhatsApp Web will be documented here.
 - `examples/send-media.php` sends a file to a number with the call that matches its type
   (image, sticker, voice note, video or document), and `examples/download-media.php` saves
   received media chunk by chunk with `downloadMediaStream()`, under a name it picks itself
-  and up to 100 MiB per file. The extension comes from a short list of media mimetypes,
+  and up to 100 MiB per file. A download that is cut short or fails midway (for example
+  when the bridge disconnects) is deleted instead of left as a truncated file. The extension comes from a short list of media mimetypes,
   never from the sender's file name, so a `.php` or `.html` name is saved as `.bin`. The
   README's "Send media" and "Download large media" snippets link to them.
 

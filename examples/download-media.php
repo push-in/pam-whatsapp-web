@@ -84,14 +84,22 @@ $client->onMessage(static function (MessageReceived $event) use ($directory): vo
 
     $size = 0;
     $complete = true;
-    foreach ($media->stream as $chunk) {
-        if ($size + strlen($chunk) > MAX_BYTES) {
-            $media->stream->close();
-            $complete = false;
-            break;
+    try {
+        foreach ($media->stream as $chunk) {
+            if ($size + strlen($chunk) > MAX_BYTES) {
+                $media->stream->close();
+                $complete = false;
+                break;
+            }
+            fwrite($file, $chunk);
+            $size += strlen($chunk);
         }
-        fwrite($file, $chunk);
-        $size += strlen($chunk);
+    } catch (\Throwable $e) {
+        // The connection dropped mid-download: do not leave a truncated file behind.
+        fclose($file);
+        unlink($path);
+        fwrite(STDERR, sprintf("Download of %s media from %s failed: %s\n", printable($media->mimetype), printable($event->message->from), printable($e->getMessage())));
+        return;
     }
     fclose($file);
 

@@ -222,7 +222,7 @@ if ($media !== null) {
 }
 ```
 
-> [`examples/download-media.php`](examples/download-media.php) saves every received file this way, under a name it picks itself with an extension from a short list of media mimetypes (anything else is `.bin`), and stops at 100 MiB.
+> [`examples/download-media.php`](examples/download-media.php) saves every received file this way, under a name it picks itself with an extension from a short list of media mimetypes (anything else is `.bin`), stops at 100 MiB, and deletes the partial file when the download is cut short or fails midway.
 
 For small files, `downloadMedia(maxBytes: $bytes)` throws
 `MediaTooLargeException` for larger media without transferring it: the size the
