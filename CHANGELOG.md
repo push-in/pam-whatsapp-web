@@ -2,7 +2,7 @@
 
 All notable changes to PAM WhatsApp Web will be documented here.
 
-## Unreleased
+## 1.4.0 - 2026-12-16
 
 ### Added
 
