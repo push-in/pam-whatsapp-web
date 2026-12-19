@@ -10,6 +10,7 @@ use Pam\Browser\Chromium\LaunchOptions;
 use Pam\Browser\Page;
 use Pam\WhatsApp\Auth\AuthenticationHandshake;
 use Pam\WhatsApp\Bridge\BridgeEvent;
+use Pam\WhatsApp\Bridge\BridgeStartupDiagnostics;
 use Pam\WhatsApp\Bridge\BridgeScript;
 use Pam\WhatsApp\Contract\MessageData;
 use Pam\WhatsApp\Contract\Session;
@@ -189,21 +190,12 @@ final class BrowserSession implements Session
                 $this->options->effectiveAuthenticationTimeoutSeconds(),
             );
         } catch (\Throwable $e) {
-            foreach ([
-                'url' => 'location.href',
-                'title' => 'document.title',
-                'readyState' => 'document.readyState',
-                'bridgeState' => 'globalThis.__pamWhatsAppBridgeState',
-            ] as $name => $expression) {
-                try {
-                    $value = $page->evaluate($expression);
-                    fwrite(STDERR, "[DEBUG] $name: ".json_encode($value, JSON_UNESCAPED_UNICODE).PHP_EOL);
-                } catch (\Throwable $debugError) {
-                    fwrite(STDERR, "[DEBUG] $name: ".$debugError->getMessage().PHP_EOL);
-                }
-            }
+            // A library does not write to its user's standard error: the diagnostics
+            // travel with the exception, and to the logger when there is one.
+            $failure = BridgeStartupDiagnostics::failure($e, $page->evaluate(...));
+            $this->logDebug('WhatsApp Web bridge did not start.', $failure->diagnostics());
 
-            throw $e;
+            throw $failure;
         }
 
         $state = $page->evaluate('globalThis.__pamWhatsAppBridgeState');
@@ -427,6 +419,19 @@ JAVASCRIPT,
     {
         $this->restartBrowser();
         $this->initialize($listener);
+    }
+
+    /** @param array<string, string> $context */
+    private function logDebug(string $message, array $context): void
+    {
+        if ($this->options->logger === null) {
+            return;
+        }
+        try {
+            ($this->options->logger)(LogLevel::Debug, $message, $context);
+        } catch (\Throwable) {
+            // Application logging must not replace the startup failure.
+        }
     }
 
     private function page(): Page
