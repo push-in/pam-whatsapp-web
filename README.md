@@ -194,6 +194,12 @@ Automatic reconnect is disabled by default to preserve existing production
 behavior. Logout and QR retry exhaustion are never reconnected automatically.
 `Client::reconnect()` is available after a closed or failed session.
 
+If WhatsApp Web does not load the bridge within `authenticationTimeoutSeconds`,
+`initialize()` throws a `BridgeException` that says what the page looked like:
+its URL, `document.readyState` and the bridge's install state, in the message and
+in `diagnostics()`, with the browser's timeout as `getPrevious()`. The same
+diagnostics go to the logger at `Debug` level; they are not printed.
+
 #### Download large media without exhausting memory
 
 Anyone who can message the account decides how large a received file is.

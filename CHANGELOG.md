@@ -2,6 +2,21 @@
 
 All notable changes to PAM WhatsApp Web will be documented here.
 
+## Unreleased
+
+### Changed
+
+- When the WhatsApp Web bridge does not come up within `authenticationTimeoutSeconds`,
+  `Client::initialize()` (and `BrowserSession::initialize()`) now throws a `BridgeException`
+  instead of the browser's `ProtocolException`. The page URL, its `readyState` and the
+  bridge's install state are in the message and in `BridgeException::diagnostics()`, and the
+  original exception is its `previous`. They also go to `ClientOptions::logger` at `Debug`
+  level. Since 1.2.1 these diagnostics were printed to the process's standard error as
+  `[DEBUG]` lines, mixed into the output of a CLI and into a server's log without level or
+  context; nothing is written there any more, and the page title is no longer read. Code that
+  caught `Pam\Browser\Exception\ProtocolException` around `initialize()` should catch
+  `BridgeException` (or `WhatsAppException`) and read `getPrevious()`.
+
 ## 1.4.0 - 2026-12-16
 
 ### Added
