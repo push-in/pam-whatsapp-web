@@ -28,7 +28,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * An application listener that throws must not stop the client (push-in/pam-team#337), and
+ * An application listener that throws must not stop the client, and
  * `downloadMedia($maxBytes)` refuses oversized media before it crosses to PHP.
  */
 final class ListenerIsolationTest extends TestCase
